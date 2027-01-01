@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-VitalTrack Unified Auto-Sync (Xiaomi Home Cloud + Garmin Connect)
+VitalTrack Unified Auto-Sync (Garmin Connect Activity + Body Composition / Weight)
+Pulls steps, active calories, total calories, resting HR, and weight/body fat %
+from Garmin Connect into data/latest-sync.json for VitalTrack to auto-load.
 """
 
 import argparse
@@ -18,25 +20,27 @@ def sync_garmin(days: int):
     password = os.environ.get("GARMIN_PASSWORD")
     if not email or not password:
         print("[Garmin] Skipped (set GARMIN_EMAIL and GARMIN_PASSWORD to enable).")
-        return []
+        return [], []
 
     try:
         from garminconnect import Garmin
     except ImportError:
         print("[Garmin] Missing package. Run: pip install garminconnect")
-        return []
+        return [], []
 
     print("[Garmin] Signing in to Garmin Connect...")
     client = Garmin(email, password)
     client.login()
 
     today = datetime.date.today()
-    results = []
+    start_day = today - datetime.timedelta(days=days - 1)
+    activity_results = []
+
     for offset in range(days):
         iso = (today - datetime.timedelta(days=offset)).isoformat()
         try:
             stats = client.get_stats(iso)
-            results.append({
+            activity_results.append({
                 "date": iso,
                 "steps": int(stats.get("totalSteps") or 0),
                 "activeCalories": int(stats.get("activeKilocalories") or 0),
@@ -45,88 +49,39 @@ def sync_garmin(days: int):
                 "source": "Garmin Auto-Sync"
             })
         except Exception as exc:
-            print(f"[Garmin] {iso}: skipped ({exc})")
+            print(f"[Garmin] {iso} stats skipped ({exc})")
 
-    print(f"[Garmin] Synced {len(results)} days.")
-    return list(reversed(results))
-
-
-def sync_xiaomi_home(days: int):
-    email = os.environ.get("XIAOMI_EMAIL")
-    password = os.environ.get("XIAOMI_PASSWORD")
-    region = os.environ.get("XIAOMI_REGION", "sg")
-    if not email or not password:
-        print("[Xiaomi Home] Skipped (set XIAOMI_EMAIL and XIAOMI_PASSWORD to enable).")
-        return []
-
-    try:
-        from micloud import MiCloud
-    except ImportError:
-        print("[Xiaomi Home] Missing package. Run: pip install micloud")
-        return []
-
-    print(f"[Xiaomi Home] Signing in (region={region})...")
-    try:
-        mc = MiCloud(email, password)
-        if not mc.login():
-            print("[Xiaomi Home] Login failed. Check credentials/region or 2FA.")
-            return []
-    except Exception as exc:
-        print(f"[Xiaomi Home] Login error ({exc}).")
-        print("[Xiaomi Home] Skipping Xiaomi for this run so Garmin still saves.")
-        return []
-
-    devices = mc.get_devices(country=region) or []
-    scale_dids = [
-        d["did"] for d in devices
-        if any(k in str(d.get("model", "")).lower() for k in ("scale", "yunmai", "s400", "body"))
-    ]
-    if not scale_dids:
-        print("[Xiaomi Home] No scale device found. Devices seen:", [d.get("model") for d in devices])
-        return []
-
-    now_ts = int(datetime.datetime.now().timestamp())
-    start_ts = now_ts - days * 86400
+    # Pull Weight & Body Composition (from Garmin Connect / MiScale Exporter bridge)
     weigh_ins_by_date = {}
+    try:
+        bc = client.get_body_composition(start_day.isoformat(), today.isoformat())
+        entries = (bc or {}).get("dateWeightList") or []
+        for item in entries:
+            iso = item.get("calendarDate")
+            weight_g = item.get("weight")
+            if not iso or not weight_g:
+                continue
+            weight_kg = round(float(weight_g) / 1000.0, 1)
+            if 20 < weight_kg < 250:
+                bf = item.get("bodyFat")
+                muscle_g = item.get("muscleMass")
+                weigh_ins_by_date[iso] = {
+                    "date": iso,
+                    "weightKg": weight_kg,
+                    "bodyFatPct": round(float(bf), 1) if bf is not None else None,
+                    "muscleKg": round(float(muscle_g) / 1000.0, 1) if muscle_g is not None else None,
+                    "source": "Garmin / Scale Sync"
+                }
+    except Exception as exc:
+        print(f"[Garmin] Body composition fetch skipped ({exc})")
 
-    for did in scale_dids:
-        payload = json.dumps({
-            "did": did,
-            "key": "prop.weight",
-            "type": "prop",
-            "time_start": start_ts,
-            "time_end": now_ts,
-            "limit": 100
-        })
-        try:
-            raw = mc.request_country("/user/get_user_device_data", {"data": payload}, country=region)
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
-            for item in (parsed.get("result") or []):
-                ts = item.get("time")
-                if not ts:
-                    continue
-                iso = datetime.date.fromtimestamp(int(ts)).isoformat()
-                val = item.get("value")
-                data = json.loads(val) if isinstance(val, str) and val.startswith("{") else {"weight": val}
-                weight = float(data.get("weight") or 0)
-                if 20 < weight < 250:
-                    weigh_ins_by_date[iso] = {
-                        "date": iso,
-                        "weightKg": round(weight, 1),
-                        "bodyFatPct": round(float(data["fat_rate"]), 1) if data.get("fat_rate") else None,
-                        "muscleKg": round(float(data["muscle"]), 1) if data.get("muscle") else None,
-                        "source": "Xiaomi Home Cloud"
-                    }
-        except Exception as exc:
-            print(f"[Xiaomi Home] Device {did} query error: {exc}")
-
-    results = sorted(weigh_ins_by_date.values(), key=lambda x: x["date"])
-    print(f"[Xiaomi Home] Synced {len(results)} weigh-ins.")
-    return results
+    weigh_ins = sorted(weigh_ins_by_date.values(), key=lambda x: x["date"])
+    print(f"[Garmin] Synced {len(activity_results)} activity days and {len(weigh_ins)} weigh-ins.")
+    return list(reversed(activity_results)), weigh_ins
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Sync Xiaomi Home scale + Garmin Connect for VitalTrack")
+    parser = argparse.ArgumentParser(description="Sync Garmin Connect activity & scale weight for VitalTrack")
     parser.add_argument("--days", type=int, default=14, help="Days of history to sync (default: 14)")
     args = parser.parse_args()
 
@@ -138,21 +93,15 @@ def main():
         except Exception:
             existing = {}
 
+    garmin_days, garmin_weighins = [], []
     try:
-        garmin_days = sync_garmin(args.days)
+        garmin_days, garmin_weighins = sync_garmin(args.days)
     except Exception as exc:
-        print(f"[Garmin] Sync error ({exc}). Continuing...")
-        garmin_days = []
-
-    try:
-        xiaomi_weighins = sync_xiaomi_home(args.days)
-    except Exception as exc:
-        print(f"[Xiaomi Home] Sync error ({exc}). Continuing...")
-        xiaomi_weighins = []
+        print(f"[Garmin] Sync error ({exc}).")
 
     payload = {
         "syncedAt": datetime.datetime.now().isoformat(),
-        "weighIns": xiaomi_weighins if xiaomi_weighins else existing.get("weighIns", []),
+        "weighIns": garmin_weighins if garmin_weighins else existing.get("weighIns", []),
         "garminDays": garmin_days if garmin_days else existing.get("garminDays", [])
     }
 
