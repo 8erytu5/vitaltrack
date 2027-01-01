@@ -370,6 +370,18 @@ function renderDashboard() {
     : (activity.activeCalories > 0 ? Math.round(1750 + activity.activeCalories) : 0);
   const dailyDeficit = totalBurned > 0 ? totalBurned - macros.calories : null;
 
+  // Fat-loss projection math (1 kg body fat ≈ 7,700 kcal)
+  const KCAL_PER_KG = 7700;
+  const projDeficit = dailyDeficit !== null && dailyDeficit > 0 ? dailyDeficit : 750;
+  const calcProjection = (def) => {
+    const kgPerWeek = (def * 7) / KCAL_PER_KG;
+    const kgPerMonth = (def * 30) / KCAL_PER_KG;
+    const kgIn90 = (def * 90) / KCAL_PER_KG;
+    const daysToGoal = def > 0 ? Math.ceil((remaining * KCAL_PER_KG) / def) : null;
+    return { kgPerWeek, kgPerMonth, kgIn90, daysToGoal };
+  };
+  const liveProj = calcProjection(projDeficit);
+
   mainEl.innerHTML = `
     <!-- Hero Goal Card -->
     <section class="card card-hero">
@@ -487,6 +499,37 @@ function renderDashboard() {
       </div>
     </section>
 
+    <!-- Calorie Deficit -> Weight Loss Projector -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Fat-Loss Pace Calculator</div>
+          <div class="card-sub">1 kg body fat ≈ 7,700 kcal · ${dailyDeficit !== null && dailyDeficit > 0 ? `Based on today's ${dailyDeficit.toLocaleString()} kcal deficit` : 'Drag slider to simulate daily deficit'}</div>
+        </div>
+        <span class="badge badge-accent" id="proj-deficit-badge">${projDeficit.toLocaleString()} kcal/d</span>
+      </div>
+
+      <input type="range" id="proj-deficit-slider" min="200" max="1500" step="50" value="${Math.min(1500, Math.max(200, Math.round(projDeficit / 50) * 50))}" style="width:100%;accent-color:var(--accent);cursor:pointer;margin:4px 0 12px" />
+
+      <div class="stat-grid-3">
+        <div class="stat-box">
+          <span class="stat-label">Est. Weekly Loss</span>
+          <span class="stat-value" style="color:var(--accent)" id="proj-wk">-${liveProj.kgPerWeek.toFixed(2)} <span style="font-size:0.7rem;font-weight:500">kg/wk</span></span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">30-Day Loss</span>
+          <span class="stat-value" style="color:var(--cyan)" id="proj-mo">-${liveProj.kgPerMonth.toFixed(1)} <span style="font-size:0.7rem;font-weight:500">kg</span></span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Time to ${profile.goalWeightKg} kg</span>
+          <span class="stat-value" id="proj-days">${liveProj.daysToGoal ? `${liveProj.daysToGoal}d` : '—'}</span>
+        </div>
+      </div>
+      <div class="text-muted mt-8" id="proj-summary" style="font-size:0.76rem">
+        At a <strong>${projDeficit.toLocaleString()} kcal/day</strong> deficit, you'd lose ~<strong>${liveProj.kgIn90.toFixed(1)} kg</strong> in 90 days (reaching ~<strong>${Math.max(profile.goalWeightKg - 5, latest.weightKg - liveProj.kgIn90).toFixed(1)} kg</strong>).
+      </div>
+    </section>
+
     <!-- Weight Trajectory Chart -->
     <section class="card">
       <div class="card-header">
@@ -536,6 +579,18 @@ function renderDashboard() {
     showBodyFatOnChart = !showBodyFatOnChart;
     renderDashboard();
   });
+  const slider = mainEl.querySelector('#proj-deficit-slider');
+  if (slider) {
+    slider.addEventListener('input', () => {
+      const def = Number(slider.value);
+      const p = calcProjection(def);
+      mainEl.querySelector('#proj-deficit-badge').textContent = `${def.toLocaleString()} kcal/d`;
+      mainEl.querySelector('#proj-wk').innerHTML = `-${p.kgPerWeek.toFixed(2)} <span style="font-size:0.7rem;font-weight:500">kg/wk</span>`;
+      mainEl.querySelector('#proj-mo').innerHTML = `-${p.kgPerMonth.toFixed(1)} <span style="font-size:0.7rem;font-weight:500">kg</span>`;
+      mainEl.querySelector('#proj-days').textContent = p.daysToGoal ? `${p.daysToGoal}d` : '—';
+      mainEl.querySelector('#proj-summary').innerHTML = `At a <strong>${def.toLocaleString()} kcal/day</strong> deficit, you'd lose ~<strong>${p.kgIn90.toFixed(1)} kg</strong> in 90 days (reaching ~<strong>${Math.max(profile.goalWeightKg - 5, latest.weightKg - p.kgIn90).toFixed(1)} kg</strong>).`;
+    });
+  }
   mainEl.querySelectorAll('[data-del-weigh]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (store.state.weighIns.length <= 1) return showToast('Keep at least one weigh-in.');
