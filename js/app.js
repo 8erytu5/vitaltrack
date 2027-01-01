@@ -5,7 +5,7 @@ import { isWebBluetoothSupported, connectXiaomiScaleBLE, parseXiaomiExport, pars
 
 let currentTab = 'dashboard';
 let selectedMealDate = todayISO();
-let showBodyFatOnChart = false;
+let showBodyFatOnChart = true;
 let restTimerInterval = null;
 let restSecondsLeft = 0;
 
@@ -348,7 +348,15 @@ function renderRestBanner() {
 function renderDashboard() {
   const { profile, weighIns } = store.state;
   const today = todayISO();
-  const latest = store.getLatestWeighIn() || { weightKg: profile.startWeightKg, bodyFatPct: null, date: today };
+  const sortedWeighIns = store.getSortedWeighIns();
+  const latest = sortedWeighIns[sortedWeighIns.length - 1] || { weightKg: profile.startWeightKg, bodyFatPct: null, date: today };
+  const bfReadings = sortedWeighIns.filter((w) => w.bodyFatPct !== null && w.bodyFatPct !== undefined);
+  const firstBf = bfReadings[0] || null;
+  const latestBf = bfReadings[bfReadings.length - 1] || null;
+  const bfDelta = (firstBf && latestBf && bfReadings.length > 1) ? (latestBf.bodyFatPct - firstBf.bodyFatPct) : null;
+  const latestFatKg = latestBf ? (latestBf.weightKg * latestBf.bodyFatPct) / 100 : null;
+  const firstFatKg = firstBf ? (firstBf.weightKg * firstBf.bodyFatPct) / 100 : null;
+  const fatKgDelta = (latestFatKg !== null && firstFatKg !== null && bfReadings.length > 1) ? (latestFatKg - firstFatKg) : null;
   const totalToLose = Math.max(0.1, profile.startWeightKg - profile.goalWeightKg);
   const lostSoFar = profile.startWeightKg - latest.weightKg;
   const remaining = Math.max(0, latest.weightKg - profile.goalWeightKg);
@@ -424,7 +432,8 @@ function renderDashboard() {
         </div>
         <div class="stat-box">
           <span class="stat-label">Body Fat</span>
-          <span class="stat-value">${latest.bodyFatPct !== null ? `${latest.bodyFatPct}%` : '—'}</span>
+          <span class="stat-value">${latestBf ? `${latestBf.bodyFatPct.toFixed(1)}%` : '—'}</span>
+          ${bfDelta !== null ? `<span class="stat-label" style="margin-top:3px;font-weight:600;color:${bfDelta <= 0 ? 'var(--accent)' : 'var(--rose)'}">${bfDelta <= 0 ? '' : '+'}${bfDelta.toFixed(1)}%${fatKgDelta !== null ? ` (${fatKgDelta <= 0 ? '' : '+'}${fatKgDelta.toFixed(1)} kg)` : ''}</span>` : ''}
         </div>
         <div class="stat-box">
           <span class="stat-label">Req. Pace</span>
@@ -559,6 +568,23 @@ function renderDashboard() {
         </button>
       </div>
       ${renderWeightChart(weighIns, profile, showBodyFatOnChart)}
+      ${bfReadings.length > 0 ? `
+        <div class="stat-grid-3 mt-12">
+          <div class="stat-box">
+            <span class="stat-label">Start Body Fat</span>
+            <span class="stat-value">${firstBf.bodyFatPct.toFixed(1)}%</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Current Body Fat</span>
+            <span class="stat-value" style="color:var(--amber)">${latestBf.bodyFatPct.toFixed(1)}%</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BF Movement</span>
+            <span class="stat-value" style="color:${bfDelta !== null && bfDelta <= 0 ? 'var(--accent)' : 'var(--rose)'}">${bfDelta !== null ? `${bfDelta <= 0 ? '' : '+'}${bfDelta.toFixed(1)}%` : '0.0%'}</span>
+            ${fatKgDelta !== null ? `<span class="stat-label" style="margin-top:2px">${fatKgDelta <= 0 ? '' : '+'}${fatKgDelta.toFixed(1)} kg fat</span>` : ''}
+          </div>
+        </div>
+      ` : ''}
       <div class="chart-legend">
         <span><i class="legend-dot" style="background:#34d399"></i>Actual Weight</span>
         <span><i class="legend-dot" style="background:#06b6d4"></i>3-Mo Target Pace</span>

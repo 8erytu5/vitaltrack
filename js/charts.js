@@ -8,23 +8,27 @@ export function renderWeightChart(weighIns, profile, showBodyFat = false) {
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
-  const startISO = profile.startDate;
+  const sorted = [...weighIns].sort((a, b) => a.date.localeCompare(b.date));
+  const earliestRecent = sorted.find((w) => daysBetween(w.date, profile.startDate) <= 14)?.date;
+  const chartStartISO = earliestRecent && earliestRecent < profile.startDate ? earliestRecent : profile.startDate;
   const endISO = profile.targetDate;
-  const totalDays = Math.max(14, daysBetween(startISO, endISO));
+  const totalDays = Math.max(14, daysBetween(chartStartISO, endISO));
 
   const startW = Number(profile.startWeightKg) || 82;
   const goalW = Number(profile.goalWeightKg) || 67;
 
   // Sustainable pace (~0.65 kg/week)
-  const sustainableEndW = Math.max(goalW, startW - (totalDays / 7) * 0.65);
+  const sprintDays = Math.max(14, daysBetween(profile.startDate, endISO));
+  const sustainableEndW = Math.max(goalW, startW - (sprintDays / 7) * 0.65);
 
-  const weights = weighIns.map((w) => w.weightKg);
+  const visibleWeighIns = sorted.filter((w) => w.date >= chartStartISO);
+  const weights = visibleWeighIns.map((w) => w.weightKg);
   const allY = [startW, goalW, ...weights];
   const minY = Math.floor(Math.min(...allY) - 1.5);
   const maxY = Math.ceil(Math.max(...allY) + 1.5);
 
   const xScale = (iso) => {
-    const d = Math.max(0, Math.min(totalDays, daysBetween(startISO, iso)));
+    const d = Math.max(0, Math.min(totalDays, daysBetween(chartStartISO, iso)));
     return pad.left + (d / totalDays) * plotW;
   };
 
@@ -41,31 +45,31 @@ export function renderWeightChart(weighIns, profile, showBodyFat = false) {
     yTicks.push({ val: Math.round(val * 10) / 10, y: yScale(val) });
   }
 
-  // Target 3-month trajectory line
-  const x0 = pad.left;
+  // Target 3-month trajectory line (from profile.startDate to profile.targetDate)
+  const x0 = xScale(profile.startDate);
+  const xLeft = pad.left;
   const xEnd = pad.left + plotW;
   const yStart = yScale(startW);
   const yGoal = yScale(goalW);
   const ySust = yScale(sustainableEndW);
 
   // Sustainable zone polygon between 0.5 kg/wk and 0.85 kg/wk
-  const sustSlow = Math.max(goalW, startW - (totalDays / 7) * 0.5);
-  const sustFast = Math.max(goalW, startW - (totalDays / 7) * 0.85);
+  const sustSlow = Math.max(goalW, startW - (sprintDays / 7) * 0.5);
+  const sustFast = Math.max(goalW, startW - (sprintDays / 7) * 0.85);
   const zonePoints = `${x0},${yStart} ${xEnd},${yScale(sustFast)} ${xEnd},${yScale(sustSlow)}`;
 
   // Actual weigh-in polyline
-  const sorted = [...weighIns].sort((a, b) => a.date.localeCompare(b.date));
-  const actualCoords = sorted.map((w) => ({
+  const actualCoords = visibleWeighIns.map((w) => ({
     x: xScale(w.date),
     y: yScale(w.weightKg),
     raw: w
   }));
   const actualPath = actualCoords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
 
-  // Optional Body Fat % line (scaled to secondary right axis 10%..35%)
+  // Optional Body Fat % line (scaled to secondary right axis)
   let bfSvg = '';
   if (showBodyFat) {
-    const bfPoints = sorted.filter((w) => w.bodyFatPct !== null && w.bodyFatPct !== undefined);
+    const bfPoints = visibleWeighIns.filter((w) => w.bodyFatPct !== null && w.bodyFatPct !== undefined);
     if (bfPoints.length > 0) {
       const bfMin = Math.max(5, Math.floor(Math.min(...bfPoints.map((b) => b.bodyFatPct)) - 3));
       const bfMax = Math.ceil(Math.max(...bfPoints.map((b) => b.bodyFatPct)) + 3);
@@ -80,7 +84,7 @@ export function renderWeightChart(weighIns, profile, showBodyFat = false) {
 
   // X-axis labels (Start, Mid, Goal)
   const midDays = Math.round(totalDays / 2);
-  const [sy, sm, sd] = startISO.split('-').map(Number);
+  const [sy, sm, sd] = chartStartISO.split('-').map(Number);
   const midDt = new Date(sy, sm - 1, sd + midDays);
   const midISO = `${midDt.getFullYear()}-${String(midDt.getMonth() + 1).padStart(2, '0')}-${String(midDt.getDate()).padStart(2, '0')}`;
 
@@ -120,8 +124,8 @@ export function renderWeightChart(weighIns, profile, showBodyFat = false) {
       ${bfSvg}
 
       <!-- X-axis dates -->
-      <text x="${x0}" y="${height - 8}" text-anchor="start" fill="var(--text-muted)" font-size="11">${formatShortDate(startISO)}</text>
-      <text x="${(x0 + xEnd) / 2}" y="${height - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">${formatShortDate(midISO)}</text>
+      <text x="${xLeft}" y="${height - 8}" text-anchor="start" fill="var(--text-muted)" font-size="11">${formatShortDate(chartStartISO)}</text>
+      <text x="${(xLeft + xEnd) / 2}" y="${height - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="11">${formatShortDate(midISO)}</text>
       <text x="${xEnd}" y="${height - 8}" text-anchor="end" fill="var(--text-muted)" font-size="11">${formatShortDate(endISO)}</text>
     </svg>
   `;
