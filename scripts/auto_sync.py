@@ -143,15 +143,52 @@ def sync_xiaomi_s400(days: int):
         print(f"[Xiaomi S400] Could not fetch JSON. Last error: {last_err}")
         return []
 
+    def _flatten(obj, prefix=""):
+        flat = {}
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                key = f"{prefix}.{k}" if prefix else str(k)
+                if isinstance(v, dict):
+                    flat.update(_flatten(v, key))
+                else:
+                    flat[key.lower()] = v
+        return flat
+
+    def _find_val(flat, exact_keys, contains_keys=(), exclude_keys=()):
+        for ek in exact_keys:
+            if ek in flat and flat[ek] is not None:
+                return flat[ek]
+        for k, v in flat.items():
+            if v is None:
+                continue
+            if any(ex in k for ex in exclude_keys):
+                continue
+            if any(ck in k for ck in contains_keys):
+                return v
+        return None
+
     data = json.loads(raw_json)
     records = data if isinstance(data, list) else (data.get("measurements") or data.get("records") or data.get("data") or [])
-    by_date = {}
+    if records and isinstance(records[0], dict):
+        print("[Xiaomi S400] Sample record keys:", list(_flatten(records[0]).keys()))
 
+    by_date = {}
     for rec in records:
         if not isinstance(rec, dict):
             continue
-        iso = _parse_iso_date(rec.get("date") or rec.get("timestamp") or rec.get("measured_at") or rec.get("time"))
-        weight = rec.get("weight_kg") or rec.get("weight") or rec.get("weightKg")
+        flat = _flatten(rec)
+        raw_dt = _find_val(
+            flat,
+            exact_keys=("date", "timestamp", "measured_at", "measured_at_utc", "recorded_at", "time", "datetime"),
+            contains_keys=("measured_at", "recorded_at", "timestamp", "datetime", "date", "time")
+        )
+        iso = _parse_iso_date(raw_dt)
+        weight = _find_val(
+            flat,
+            exact_keys=("weight_kg", "weight", "weightkg", "metrics.weight_kg", "metrics.weight"),
+            contains_keys=("weight",),
+            exclude_keys=("ideal", "standard", "control", "target", "bone", "water", "muscle", "fat", "lean")
+        )
         if not iso or weight is None:
             continue
         try:
@@ -161,13 +198,40 @@ def sync_xiaomi_s400(days: int):
         if not (20 < w_val < 250):
             continue
 
-        bf = rec.get("body_fat_pct") or rec.get("body_fat") or rec.get("bodyFatPct") or rec.get("fat_rate")
-        muscle = rec.get("muscle_mass_kg") or rec.get("muscle_kg") or rec.get("muscle") or rec.get("muscleKg")
+        bf = _find_val(
+            flat,
+            exact_keys=("body_fat_pct", "body_fat_percentage", "body_fat", "fat_pct", "fat_rate", "metrics.body_fat_pct", "metrics.body_fat"),
+            contains_keys=("body_fat", "fat_pct", "fat_rate", "fat_percent"),
+            exclude_keys=("visceral", "subcutaneous", "free", "mass", "kg", "control")
+        )
+        muscle = _find_val(
+            flat,
+            exact_keys=("muscle_mass_kg", "muscle_kg", "muscle_mass", "muscle", "metrics.muscle_mass_kg", "metrics.muscle_kg"),
+            contains_keys=("muscle_mass", "muscle_kg"),
+            exclude_keys=("rate", "pct", "percent", "control")
+        )
+        bf_val = None
+        if bf is not None:
+            try:
+                f = float(bf)
+                if 2 < f < 70:
+                    bf_val = round(f, 1)
+            except Exception:
+                pass
+        muscle_val = None
+        if muscle is not None:
+            try:
+                m = float(muscle)
+                if 10 < m < 120:
+                    muscle_val = round(m, 1)
+            except Exception:
+                pass
+
         by_date[iso] = {
             "date": iso,
             "weightKg": w_val,
-            "bodyFatPct": round(float(bf), 1) if bf is not None else None,
-            "muscleKg": round(float(muscle), 1) if muscle is not None else None,
+            "bodyFatPct": bf_val,
+            "muscleKg": muscle_val,
             "source": "Xiaomi S400 Cloud"
         }
 
