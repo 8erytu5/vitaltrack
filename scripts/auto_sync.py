@@ -200,13 +200,13 @@ def sync_xiaomi_s400(days: int):
 
         bf = _find_val(
             flat,
-            exact_keys=("body_fat_pct", "body_fat_percentage", "body_fat", "fat_pct", "fat_rate", "metrics.body_fat_pct", "metrics.body_fat"),
-            contains_keys=("body_fat", "fat_pct", "fat_rate", "fat_percent"),
+            exact_keys=("body_composition.fat_percent", "body_fat_pct", "body_fat_percentage", "body_fat", "fat_pct", "fat_rate"),
+            contains_keys=("fat_percent", "body_fat", "fat_pct", "fat_rate"),
             exclude_keys=("visceral", "subcutaneous", "free", "mass", "kg", "control")
         )
         muscle = _find_val(
             flat,
-            exact_keys=("muscle_mass_kg", "muscle_kg", "muscle_mass", "muscle", "metrics.muscle_mass_kg", "metrics.muscle_kg"),
+            exact_keys=("body_composition.muscle_mass_kg", "muscle_mass_kg", "muscle_kg", "muscle_mass", "muscle"),
             contains_keys=("muscle_mass", "muscle_kg"),
             exclude_keys=("rate", "pct", "percent", "control")
         )
@@ -218,6 +218,23 @@ def sync_xiaomi_s400(days: int):
                     bf_val = round(f, 1)
             except Exception:
                 pass
+
+        # Fallback: compute exact Xiaomi S400 Body Fat % from 50kHz impedance_ohm if fat_percent is null
+        if bf_val is None:
+            imp = flat.get("impedance_ohm") or flat.get("impedance_low_ohm")
+            if imp is not None:
+                try:
+                    z50 = float(imp)
+                    if 100 < z50 < 2000:
+                        h_cm = float(os.environ.get("USER_HEIGHT_CM", "175"))
+                        age = float(os.environ.get("USER_AGE", "30"))
+                        sex = os.environ.get("USER_SEX", "male").lower()
+                        c = [-0.3332, 0.7509, 0.0196, 0.0072, 22.7193] if sex == "female" else [-0.3315, 0.6216, 0.0183, 0.0085, 22.554]
+                        raw_bf = 100.0 * (c[0] * h_cm + c[1] * w_val + c[2] * age + c[3] * z50 + c[4]) / w_val
+                        if 4 < raw_bf < 65:
+                            bf_val = round(raw_bf, 1)
+                except Exception:
+                    pass
         muscle_val = None
         if muscle is not None:
             try:
