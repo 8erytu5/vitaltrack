@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-VitalTrack Unified Auto-Sync (Garmin Connect Activity + Body Composition / Weight)
-Pulls steps, active calories, total calories, resting HR, and weight/body fat %
-from Garmin Connect into data/latest-sync.json for VitalTrack to auto-load.
+VitalTrack Unified Auto-Sync (Xiaomi Scale S400 Cloud + Garmin Connect)
+- Garmin Connect: daily steps, active calories, total calories, resting HR, and weight/BF%
+- Xiaomi Scale S400: cloud weigh-ins (weight, body fat %, muscle mass) via `xiaomi-s400` session token
 """
 
 import argparse
 import datetime
 import json
 import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,7 +53,6 @@ def sync_garmin(days: int):
         except Exception as exc:
             print(f"[Garmin] {iso} stats skipped ({exc})")
 
-    # Pull Weight & Body Composition (from Garmin Connect / MiScale Exporter bridge)
     weigh_ins_by_date = {}
     try:
         bc = client.get_body_composition(start_day.isoformat(), today.isoformat())
@@ -70,7 +71,7 @@ def sync_garmin(days: int):
                     "weightKg": weight_kg,
                     "bodyFatPct": round(float(bf), 1) if bf is not None else None,
                     "muscleKg": round(float(muscle_g) / 1000.0, 1) if muscle_g is not None else None,
-                    "source": "Garmin / Scale Sync"
+                    "source": "Garmin Scale Sync"
                 }
     except Exception as exc:
         print(f"[Garmin] Body composition fetch skipped ({exc})")
@@ -80,8 +81,98 @@ def sync_garmin(days: int):
     return list(reversed(activity_results)), weigh_ins
 
 
+def _parse_iso_date(raw):
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        return s[:10]
+    try:
+        if s.isdigit():
+            ts = int(s)
+            if ts > 1e12:
+                ts //= 1000
+            return datetime.date.fromtimestamp(ts).isoformat()
+    except Exception:
+        pass
+    return None
+
+
+def sync_xiaomi_s400(days: int):
+    session_raw = os.environ.get("XIAOMI_S400_SESSION", "").strip()
+    if not session_raw:
+        print("[Xiaomi S400] Skipped (set XIAOMI_S400_SESSION secret to enable).")
+        return []
+
+    config_dir = Path.home() / ".config" / "xiaomi-s400"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    session_file = config_dir / "session.json"
+    session_file.write_text(session_raw, encoding="utf-8")
+    try:
+        os.chmod(session_file, 0o600)
+    except Exception:
+        pass
+
+    # Try importing via CLI if needed, then pull measurements JSON
+    print("[Xiaomi S400] Pulling scale measurements from Xiaomi Home Cloud...")
+    today = datetime.date.today()
+    start_iso = (today - datetime.timedelta(days=days)).isoformat()
+
+    raw_json = None
+    candidate_cmds = [
+        ["xiaomi-s400", "measurements", "--since", start_iso],
+        ["xiaomi-s400", "measurements"],
+        ["xiaomi-s400", "history", "--days", str(days)],
+        ["xiaomi-s400", "history"]
+    ]
+    for cmd in candidate_cmds:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode == 0 and proc.stdout.strip().startswith(("{", "[")):
+            raw_json = proc.stdout.strip()
+            print(f"[Xiaomi S400] Command succeeded: {' '.join(cmd)}")
+            break
+
+    if not raw_json:
+        # Print CLI help in Actions log so we can immediately see exact subcommand if changed
+        help_proc = subprocess.run(["xiaomi-s400", "--help"], capture_output=True, text=True)
+        print("[Xiaomi S400] Could not fetch JSON. CLI help:\n", help_proc.stdout or help_proc.stderr)
+        return []
+
+    data = json.loads(raw_json)
+    records = data if isinstance(data, list) else (data.get("measurements") or data.get("records") or data.get("data") or [])
+    by_date = {}
+
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        iso = _parse_iso_date(rec.get("date") or rec.get("timestamp") or rec.get("measured_at") or rec.get("time"))
+        weight = rec.get("weight_kg") or rec.get("weight") or rec.get("weightKg")
+        if not iso or weight is None:
+            continue
+        try:
+            w_val = round(float(weight), 1)
+        except Exception:
+            continue
+        if not (20 < w_val < 250):
+            continue
+
+        bf = rec.get("body_fat_pct") or rec.get("body_fat") or rec.get("bodyFatPct") or rec.get("fat_rate")
+        muscle = rec.get("muscle_mass_kg") or rec.get("muscle_kg") or rec.get("muscle") or rec.get("muscleKg")
+        by_date[iso] = {
+            "date": iso,
+            "weightKg": w_val,
+            "bodyFatPct": round(float(bf), 1) if bf is not None else None,
+            "muscleKg": round(float(muscle), 1) if muscle is not None else None,
+            "source": "Xiaomi S400 Cloud"
+        }
+
+    results = sorted(by_date.values(), key=lambda x: x["date"])
+    print(f"[Xiaomi S400] Synced {len(results)} weigh-ins.")
+    return results
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Sync Garmin Connect activity & scale weight for VitalTrack")
+    parser = argparse.ArgumentParser(description="Sync Xiaomi S400 & Garmin Connect for VitalTrack")
     parser.add_argument("--days", type=int, default=14, help="Days of history to sync (default: 14)")
     args = parser.parse_args()
 
@@ -97,11 +188,24 @@ def main():
     try:
         garmin_days, garmin_weighins = sync_garmin(args.days)
     except Exception as exc:
-        print(f"[Garmin] Sync error ({exc}).")
+        print(f"[Garmin] Sync error ({exc}). Continuing...")
+
+    s400_weighins = []
+    try:
+        s400_weighins = sync_xiaomi_s400(args.days)
+    except Exception as exc:
+        print(f"[Xiaomi S400] Sync error ({exc}). Continuing...")
+
+    # Merge weigh-ins (Xiaomi S400 takes precedence over Garmin for same date)
+    merged_weighins = {w["date"]: w for w in existing.get("weighIns", [])}
+    for w in garmin_weighins:
+        merged_weighins[w["date"]] = w
+    for w in s400_weighins:
+        merged_weighins[w["date"]] = w
 
     payload = {
         "syncedAt": datetime.datetime.now().isoformat(),
-        "weighIns": garmin_weighins if garmin_weighins else existing.get("weighIns", []),
+        "weighIns": sorted(merged_weighins.values(), key=lambda x: x["date"]),
         "garminDays": garmin_days if garmin_days else existing.get("garminDays", [])
     }
 
