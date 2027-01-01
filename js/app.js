@@ -372,15 +372,28 @@ function renderDashboard() {
 
   // Fat-loss projection math (1 kg body fat ≈ 7,700 kcal)
   const KCAL_PER_KG = 7700;
-  const projDeficit = dailyDeficit !== null && dailyDeficit > 0 ? dailyDeficit : 750;
+  // Also check yesterday's completed day (since morning total burn is still ramping up)
+  const [ty, tm, td] = today.split('-').map(Number);
+  const yDt = new Date(ty, tm - 1, td - 1);
+  const yesterdayISO = `${yDt.getFullYear()}-${String(yDt.getMonth() + 1).padStart(2, '0')}-${String(yDt.getDate()).padStart(2, '0')}`;
+  const yAct = store.getActivity(yesterdayISO);
+  const yMacros = store.getMacrosForDate(yesterdayISO);
+  const yDeficit = (yAct.totalCalories > 0 && yMacros.calories > 0) ? (yAct.totalCalories - yMacros.calories) : null;
+
+  const projDeficit = yDeficit !== null ? yDeficit : (dailyDeficit !== null ? dailyDeficit : 750);
   const calcProjection = (def) => {
+    const kgPerDay = def / KCAL_PER_KG;
     const kgPerWeek = (def * 7) / KCAL_PER_KG;
     const kgPerMonth = (def * 30) / KCAL_PER_KG;
     const kgIn90 = (def * 90) / KCAL_PER_KG;
     const daysToGoal = def > 0 ? Math.ceil((remaining * KCAL_PER_KG) / def) : null;
-    return { kgPerWeek, kgPerMonth, kgIn90, daysToGoal };
+    return { kgPerDay, kgPerWeek, kgPerMonth, kgIn90, daysToGoal };
   };
   const liveProj = calcProjection(projDeficit);
+  const formatKgDelta = (kg, dec = 2) => {
+    if (Math.abs(kg) < 0.005) return `0.${'0'.repeat(dec)}`;
+    return kg > 0 ? `-${kg.toFixed(dec)}` : `+${Math.abs(kg).toFixed(dec)}`;
+  };
 
   mainEl.innerHTML = `
     <!-- Hero Goal Card -->
@@ -480,6 +493,7 @@ function renderDashboard() {
         <div class="stat-box">
           <span class="stat-label">Daily Deficit</span>
           <span class="stat-value" style="color:${dailyDeficit !== null && dailyDeficit >= 0 ? 'var(--accent)' : 'var(--rose)'}">${dailyDeficit !== null ? `${dailyDeficit >= 0 ? '-' : '+'}${Math.abs(dailyDeficit).toLocaleString()}` : '—'} <span style="font-size:0.7rem;font-weight:500">kcal</span></span>
+          ${dailyDeficit !== null ? `<span class="stat-label" style="margin-top:3px;font-weight:600;color:${dailyDeficit >= 0 ? 'var(--accent)' : 'var(--rose)'}">${dailyDeficit >= 0 ? '-' : '+'}${(Math.abs(dailyDeficit) / KCAL_PER_KG).toFixed(2)} kg</span>` : ''}
         </div>
       </div>
 
@@ -499,34 +513,37 @@ function renderDashboard() {
       </div>
     </section>
 
-    <!-- Calorie Deficit -> Weight Loss Projector -->
+    <!-- Calorie Deficit / Surplus -> Weight Change Projector -->
     <section class="card">
       <div class="card-header">
         <div>
-          <div class="card-title">Fat-Loss Pace Calculator</div>
-          <div class="card-sub">1 kg body fat ≈ 7,700 kcal · ${dailyDeficit !== null && dailyDeficit > 0 ? `Based on today's ${dailyDeficit.toLocaleString()} kcal deficit` : 'Drag slider to simulate daily deficit'}</div>
+          <div class="card-title">Deficit / Surplus → Weight Calculator</div>
+          <div class="card-sub">1 kg body fat ≈ 7,700 kcal · ${yDeficit !== null ? `Yesterday: ${yDeficit >= 0 ? `${yDeficit} kcal deficit` : `${Math.abs(yDeficit)} kcal surplus`} (${formatKgDelta(yDeficit / KCAL_PER_KG, 2)} kg)` : 'Drag slider to test any daily deficit or surplus'}</div>
         </div>
-        <span class="badge badge-accent" id="proj-deficit-badge">${projDeficit.toLocaleString()} kcal/d</span>
+        <span class="badge ${projDeficit >= 0 ? 'badge-accent' : 'badge-rose'}" id="proj-deficit-badge">${projDeficit >= 0 ? `${projDeficit.toLocaleString()} deficit` : `${Math.abs(projDeficit).toLocaleString()} surplus`}</span>
       </div>
 
-      <input type="range" id="proj-deficit-slider" min="200" max="1500" step="50" value="${Math.min(1500, Math.max(200, Math.round(projDeficit / 50) * 50))}" style="width:100%;accent-color:var(--accent);cursor:pointer;margin:4px 0 12px" />
+      <input type="range" id="proj-deficit-slider" min="-1000" max="1500" step="50" value="${Math.min(1500, Math.max(-1000, Math.round(projDeficit / 50) * 50))}" style="width:100%;accent-color:var(--accent);cursor:pointer;margin:4px 0 12px" />
 
       <div class="stat-grid-3">
         <div class="stat-box">
-          <span class="stat-label">Est. Weekly Loss</span>
-          <span class="stat-value" style="color:var(--accent)" id="proj-wk">-${liveProj.kgPerWeek.toFixed(2)} <span style="font-size:0.7rem;font-weight:500">kg/wk</span></span>
+          <span class="stat-label">Per Day</span>
+          <span class="stat-value" style="color:${liveProj.kgPerDay >= 0 ? 'var(--accent)' : 'var(--rose)'}" id="proj-day">${formatKgDelta(liveProj.kgPerDay, 2)} <span style="font-size:0.7rem;font-weight:500">kg</span></span>
         </div>
         <div class="stat-box">
-          <span class="stat-label">30-Day Loss</span>
-          <span class="stat-value" style="color:var(--cyan)" id="proj-mo">-${liveProj.kgPerMonth.toFixed(1)} <span style="font-size:0.7rem;font-weight:500">kg</span></span>
+          <span class="stat-label">Per Week</span>
+          <span class="stat-value" style="color:${liveProj.kgPerWeek >= 0 ? 'var(--accent)' : 'var(--rose)'}" id="proj-wk">${formatKgDelta(liveProj.kgPerWeek, 2)} <span style="font-size:0.7rem;font-weight:500">kg</span></span>
         </div>
         <div class="stat-box">
-          <span class="stat-label">Time to ${profile.goalWeightKg} kg</span>
-          <span class="stat-value" id="proj-days">${liveProj.daysToGoal ? `${liveProj.daysToGoal}d` : '—'}</span>
+          <span class="stat-label">Per Month (30d)</span>
+          <span class="stat-value" style="color:${liveProj.kgPerMonth >= 0 ? 'var(--cyan)' : 'var(--rose)'}" id="proj-mo">${formatKgDelta(liveProj.kgPerMonth, 1)} <span style="font-size:0.7rem;font-weight:500">kg</span></span>
         </div>
       </div>
       <div class="text-muted mt-8" id="proj-summary" style="font-size:0.76rem">
-        At a <strong>${projDeficit.toLocaleString()} kcal/day</strong> deficit, you'd lose ~<strong>${liveProj.kgIn90.toFixed(1)} kg</strong> in 90 days (reaching ~<strong>${Math.max(profile.goalWeightKg - 5, latest.weightKg - liveProj.kgIn90).toFixed(1)} kg</strong>).
+        ${projDeficit >= 0
+          ? `At a <strong>${projDeficit.toLocaleString()} kcal/day deficit</strong>, you'd lose ~<strong>${liveProj.kgIn90.toFixed(1)} kg</strong> in 90 days (${liveProj.daysToGoal ? `~${liveProj.daysToGoal} days to ${profile.goalWeightKg} kg` : 'goal reached'}).`
+          : `At a <strong>${Math.abs(projDeficit).toLocaleString()} kcal/day surplus</strong>, you'd gain ~<strong>${Math.abs(liveProj.kgIn90).toFixed(1)} kg</strong> in 90 days.`
+        }
       </div>
     </section>
 
@@ -584,11 +601,21 @@ function renderDashboard() {
     slider.addEventListener('input', () => {
       const def = Number(slider.value);
       const p = calcProjection(def);
-      mainEl.querySelector('#proj-deficit-badge').textContent = `${def.toLocaleString()} kcal/d`;
-      mainEl.querySelector('#proj-wk').innerHTML = `-${p.kgPerWeek.toFixed(2)} <span style="font-size:0.7rem;font-weight:500">kg/wk</span>`;
-      mainEl.querySelector('#proj-mo').innerHTML = `-${p.kgPerMonth.toFixed(1)} <span style="font-size:0.7rem;font-weight:500">kg</span>`;
-      mainEl.querySelector('#proj-days').textContent = p.daysToGoal ? `${p.daysToGoal}d` : '—';
-      mainEl.querySelector('#proj-summary').innerHTML = `At a <strong>${def.toLocaleString()} kcal/day</strong> deficit, you'd lose ~<strong>${p.kgIn90.toFixed(1)} kg</strong> in 90 days (reaching ~<strong>${Math.max(profile.goalWeightKg - 5, latest.weightKg - p.kgIn90).toFixed(1)} kg</strong>).`;
+      const badge = mainEl.querySelector('#proj-deficit-badge');
+      badge.textContent = def >= 0 ? `${def.toLocaleString()} deficit` : `${Math.abs(def).toLocaleString()} surplus`;
+      badge.className = `badge ${def >= 0 ? 'badge-accent' : 'badge-rose'}`;
+      const dayEl = mainEl.querySelector('#proj-day');
+      const wkEl = mainEl.querySelector('#proj-wk');
+      const moEl = mainEl.querySelector('#proj-mo');
+      dayEl.style.color = def >= 0 ? 'var(--accent)' : 'var(--rose)';
+      wkEl.style.color = def >= 0 ? 'var(--accent)' : 'var(--rose)';
+      moEl.style.color = def >= 0 ? 'var(--cyan)' : 'var(--rose)';
+      dayEl.innerHTML = `${formatKgDelta(p.kgPerDay, 2)} <span style="font-size:0.7rem;font-weight:500">kg</span>`;
+      wkEl.innerHTML = `${formatKgDelta(p.kgPerWeek, 2)} <span style="font-size:0.7rem;font-weight:500">kg</span>`;
+      moEl.innerHTML = `${formatKgDelta(p.kgPerMonth, 1)} <span style="font-size:0.7rem;font-weight:500">kg</span>`;
+      mainEl.querySelector('#proj-summary').innerHTML = def >= 0
+        ? `At a <strong>${def.toLocaleString()} kcal/day deficit</strong>, you'd lose ~<strong>${p.kgIn90.toFixed(1)} kg</strong> in 90 days (${p.daysToGoal ? `~${p.daysToGoal} days to ${profile.goalWeightKg} kg` : 'goal reached'}).`
+        : `At a <strong>${Math.abs(def).toLocaleString()} kcal/day surplus</strong>, you'd gain ~<strong>${Math.abs(p.kgIn90).toFixed(1)} kg</strong> in 90 days.`;
     });
   }
   mainEl.querySelectorAll('[data-del-weigh]').forEach((btn) => {
@@ -1297,11 +1324,34 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 
 // Auto-pull synced Xiaomi Home & Garmin Connect data if present
+const CLOUD_SYNC_URL = 'https://8erytu5.github.io/vitaltrack/data/latest-sync.json';
+
+async function fetchSyncPayload() {
+  const ts = Date.now();
+  try {
+    const localRes = await fetch(`./data/latest-sync.json?t=${ts}`, { cache: 'no-store' });
+    if (localRes.ok) {
+      const localData = await localRes.json();
+      if (localData && (localData.syncedAt || localData.weighIns?.length || localData.garminDays?.length)) {
+        return localData;
+      }
+    }
+  } catch {}
+  // Fallback for localhost preview: pull live cloud sync from GitHub Pages
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    const remoteRes = await fetch(`${CLOUD_SYNC_URL}?t=${ts}`, { cache: 'no-store' });
+    if (remoteRes.ok) return await remoteRes.json();
+  }
+  return null;
+}
+
 async function pullAutoSync(notify = false) {
   try {
-    const res = await fetch(`./data/latest-sync.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await fetchSyncPayload();
+    if (!data) {
+      if (notify) showToast('No cloud sync data found yet.');
+      return;
+    }
     let count = 0;
     if (Array.isArray(data.weighIns) && data.weighIns.length) {
       data.weighIns.forEach((w) => store.upsertWeighIn(w));
