@@ -365,6 +365,10 @@ function renderDashboard() {
   const calPct = Math.round((macros.calories / Math.max(1, profile.dailyCalories)) * 100);
   const stepPct = Math.round((activity.steps / Math.max(1, profile.stepGoal)) * 100);
   const wkPct = Math.round((strengthThisWeek / Math.max(1, profile.weeklyWorkoutsGoal)) * 100);
+  const totalBurned = activity.totalCalories > 0
+    ? activity.totalCalories
+    : (activity.activeCalories > 0 ? Math.round(1750 + activity.activeCalories) : 0);
+  const dailyDeficit = totalBurned > 0 ? totalBurned - macros.calories : null;
 
   mainEl.innerHTML = `
     <!-- Hero Goal Card -->
@@ -449,6 +453,21 @@ function renderDashboard() {
           ${renderProgressRing(wkPct, '#a78bfa', 72, 6, `${strengthThisWeek}/${profile.weeklyWorkoutsGoal}`)}
           <div class="stat-value" style="font-size:0.88rem">${workoutsThisWeek.length} total</div>
           <div class="ring-caption">sessions / wk</div>
+        </div>
+      </div>
+
+      <div class="stat-grid-3">
+        <div class="stat-box">
+          <span class="stat-label">Active Burned</span>
+          <span class="stat-value" style="color:var(--cyan)">${activity.activeCalories.toLocaleString()} <span style="font-size:0.7rem;font-weight:500">kcal</span></span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Total Burned</span>
+          <span class="stat-value">${totalBurned > 0 ? totalBurned.toLocaleString() : '—'} <span style="font-size:0.7rem;font-weight:500">kcal</span></span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Daily Deficit</span>
+          <span class="stat-value" style="color:${dailyDeficit !== null && dailyDeficit >= 0 ? 'var(--accent)' : 'var(--rose)'}">${dailyDeficit !== null ? `${dailyDeficit >= 0 ? '-' : '+'}${Math.abs(dailyDeficit).toLocaleString()}` : '—'} <span style="font-size:0.7rem;font-weight:500">kcal</span></span>
         </div>
       </div>
 
