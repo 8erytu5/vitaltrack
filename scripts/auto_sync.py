@@ -34,19 +34,25 @@ def sync_garmin(days: int):
     token_dir = Path.home() / ".garminconnect"
     token_dir.mkdir(parents=True, exist_ok=True)
     client = Garmin(email, password)
-    try:
-        if any(token_dir.iterdir()):
+    logged_in = False
+    if any(token_dir.iterdir()):
+        try:
             client.login(str(token_dir))
+            logged_in = True
             print("[Garmin] Resumed cached OAuth session.")
-        else:
-            client.login()
-            client.garth.dump(str(token_dir))
-            print("[Garmin] Logged in and cached OAuth session.")
-    except Exception:
-        print("[Garmin] Cached session expired/missing; performing fresh login...")
+        except Exception:
+            print("[Garmin] Cached session expired; performing fresh login...")
+    if not logged_in:
         client = Garmin(email, password)
         client.login()
-        client.garth.dump(str(token_dir))
+        # Save tokens safely across garminconnect versions
+        try:
+            dumper = getattr(client, "garth", None) or getattr(client, "client", None)
+            if dumper and hasattr(dumper, "dump"):
+                dumper.dump(str(token_dir))
+                print("[Garmin] Cached OAuth session.")
+        except Exception:
+            pass
 
     today = datetime.date.today()
     start_day = today - datetime.timedelta(days=days - 1)
