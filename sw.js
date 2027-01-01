@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vitaltrack-v11';
+const CACHE_NAME = 'vitaltrack-v12';
 const ASSETS = [
   './',
   './index.html',
