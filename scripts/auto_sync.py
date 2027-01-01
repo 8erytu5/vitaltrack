@@ -113,29 +113,34 @@ def sync_xiaomi_s400(days: int):
     except Exception:
         pass
 
-    # Try importing via CLI if needed, then pull measurements JSON
     print("[Xiaomi S400] Pulling scale measurements from Xiaomi Home Cloud...")
-    today = datetime.date.today()
-    start_iso = (today - datetime.timedelta(days=days)).isoformat()
+    pref_region = os.environ.get("XIAOMI_REGION", "sg").strip() or "sg"
+    regions_to_try = []
+    for r in (pref_region, "sg", "de", "us", "cn"):
+        if r not in regions_to_try:
+            regions_to_try.append(r)
 
     raw_json = None
-    candidate_cmds = [
-        ["xiaomi-s400", "measurements", "--since", start_iso],
-        ["xiaomi-s400", "measurements"],
-        ["xiaomi-s400", "history", "--days", str(days)],
-        ["xiaomi-s400", "history"]
-    ]
-    for cmd in candidate_cmds:
+    last_err = ""
+    for reg in regions_to_try:
+        cmd = ["xiaomi-s400", "--session", str(session_file), "--region", reg, "measurements"]
         proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.returncode == 0 and proc.stdout.strip().startswith(("{", "[")):
-            raw_json = proc.stdout.strip()
-            print(f"[Xiaomi S400] Command succeeded: {' '.join(cmd)}")
-            break
+        out = proc.stdout.strip()
+        if proc.returncode == 0 and out.startswith(("{", "[")):
+            parsed_check = json.loads(out)
+            recs = parsed_check if isinstance(parsed_check, list) else (parsed_check.get("measurements") or [])
+            print(f"[Xiaomi S400] Region '{reg}' succeeded ({len(recs)} records).")
+            if recs:
+                raw_json = out
+                break
+            elif raw_json is None:
+                raw_json = out
+        else:
+            last_err = (proc.stderr or proc.stdout or "").strip()
+            print(f"[Xiaomi S400] Region '{reg}' returned code {proc.returncode}: {last_err[:300]}")
 
     if not raw_json:
-        # Print CLI help in Actions log so we can immediately see exact subcommand if changed
-        help_proc = subprocess.run(["xiaomi-s400", "--help"], capture_output=True, text=True)
-        print("[Xiaomi S400] Could not fetch JSON. CLI help:\n", help_proc.stdout or help_proc.stderr)
+        print(f"[Xiaomi S400] Could not fetch JSON. Last error: {last_err}")
         return []
 
     data = json.loads(raw_json)
