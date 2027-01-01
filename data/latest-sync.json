@@ -1,5 +1,118 @@
 {
-  "syncedAt": null,
+  "syncedAt": "2027-01-01T07:07:31.162702",
   "weighIns": [],
-  "garminDays": []
+  "garminDays": [
+    {
+      "date": "2026-12-19",
+      "steps": 6106,
+      "activeCalories": 89,
+      "totalCalories": 2145,
+      "restingHr": 49,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-20",
+      "steps": 8778,
+      "activeCalories": 182,
+      "totalCalories": 2238,
+      "restingHr": 48,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-21",
+      "steps": 9810,
+      "activeCalories": 245,
+      "totalCalories": 2301,
+      "restingHr": 56,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-22",
+      "steps": 14508,
+      "activeCalories": 397,
+      "totalCalories": 2453,
+      "restingHr": 52,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-23",
+      "steps": 7793,
+      "activeCalories": 171,
+      "totalCalories": 2227,
+      "restingHr": 53,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-24",
+      "steps": 11214,
+      "activeCalories": 264,
+      "totalCalories": 2320,
+      "restingHr": 48,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-25",
+      "steps": 5832,
+      "activeCalories": 121,
+      "totalCalories": 2177,
+      "restingHr": 51,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-26",
+      "steps": 7831,
+      "activeCalories": 203,
+      "totalCalories": 2259,
+      "restingHr": 48,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-27",
+      "steps": 8021,
+      "activeCalories": 135,
+      "totalCalories": 2191,
+      "restingHr": 55,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-28",
+      "steps": 8029,
+      "activeCalories": 183,
+      "totalCalories": 2239,
+      "restingHr": 51,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-29",
+      "steps": 7289,
+      "activeCalories": 164,
+      "totalCalories": 2220,
+      "restingHr": 47,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-30",
+      "steps": 5158,
+      "activeCalories": 165,
+      "totalCalories": 2221,
+      "restingHr": 46,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2026-12-31",
+      "steps": 9811,
+      "activeCalories": 304,
+      "totalCalories": 2360,
+      "restingHr": 46,
+      "source": "Garmin Auto-Sync"
+    },
+    {
+      "date": "2027-01-01",
+      "steps": 726,
+      "activeCalories": 7,
+      "totalCalories": 943,
+      "restingHr": 53,
+      "source": "Garmin Auto-Sync"
+    }
+  ]
 }
