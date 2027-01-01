@@ -1,6 +1,105 @@
 {
-  "syncedAt": "2027-01-01T07:43:08.125438",
-  "weighIns": [],
+  "syncedAt": "2027-01-01T07:47:20.081628",
+  "weighIns": [
+    {
+      "date": "2026-11-28",
+      "weightKg": 80.2,
+      "bodyFatPct": 24.4,
+      "muscleKg": 57.3,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-11-30",
+      "weightKg": 82.0,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-02",
+      "weightKg": 80.4,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-04",
+      "weightKg": 82.0,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-19",
+      "weightKg": 81.7,
+      "bodyFatPct": 25.0,
+      "muscleKg": 58.0,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-21",
+      "weightKg": 80.7,
+      "bodyFatPct": 24.5,
+      "muscleKg": 57.6,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-22",
+      "weightKg": 81.4,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-23",
+      "weightKg": 80.4,
+      "bodyFatPct": 24.4,
+      "muscleKg": 57.5,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-24",
+      "weightKg": 80.9,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-25",
+      "weightKg": 80.6,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-26",
+      "weightKg": 81.3,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-29",
+      "weightKg": 81.5,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2026-12-31",
+      "weightKg": 81.2,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    },
+    {
+      "date": "2027-01-01",
+      "weightKg": 82.3,
+      "bodyFatPct": null,
+      "muscleKg": null,
+      "source": "Xiaomi S400 Cloud"
+    }
+  ],
   "garminDays": [
     {
       "date": "2026-12-19",
