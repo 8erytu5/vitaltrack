@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
 """
 VitalTrack Unified Auto-Sync (Xiaomi Home Cloud + Garmin Connect)
-Pulls recent weigh-ins from Xiaomi Home (Mi Home / S400) and daily steps/calories
-from Garmin Connect, writing them to data/latest-sync.json for VitalTrack to auto-load.
-
-Install dependencies:
-  pip install garminconnect micloud
-
-Environment variables (for hands-free cron or GitHub Actions):
-  GARMIN_EMAIL, GARMIN_PASSWORD
-  XIAOMI_EMAIL, XIAOMI_PASSWORD, XIAOMI_REGION (e.g. "de", "sg", "us", "cn", "ru")
-
-Usage:
-  python3 scripts/auto_sync.py --days 14
 """
 
 import argparse
@@ -78,19 +66,23 @@ def sync_xiaomi_home(days: int):
         return []
 
     print(f"[Xiaomi Home] Signing in (region={region})...")
-    mc = MiCloud(email, password)
-    if not mc.login():
-        print("[Xiaomi Home] Login failed. Check credentials/region or 2FA.")
+    try:
+        mc = MiCloud(email, password)
+        if not mc.login():
+            print("[Xiaomi Home] Login failed. Check credentials/region or 2FA.")
+            return []
+    except Exception as exc:
+        print(f"[Xiaomi Home] Login error ({exc}).")
+        print("[Xiaomi Home] Skipping Xiaomi for this run so Garmin still saves.")
         return []
 
-    # Discover scale device in Xiaomi Home
     devices = mc.get_devices(country=region) or []
     scale_dids = [
         d["did"] for d in devices
         if any(k in str(d.get("model", "")).lower() for k in ("scale", "yunmai", "s400", "body"))
     ]
     if not scale_dids:
-        print("[Xiaomi Home] No scale device found in account. Devices seen:", [d.get("model") for d in devices])
+        print("[Xiaomi Home] No scale device found. Devices seen:", [d.get("model") for d in devices])
         return []
 
     now_ts = int(datetime.datetime.now().timestamp())
@@ -98,7 +90,6 @@ def sync_xiaomi_home(days: int):
     weigh_ins_by_date = {}
 
     for did in scale_dids:
-        # Query Xiaomi Home Cloud user_data / device log for scale measurements
         payload = json.dumps({
             "did": did,
             "key": "prop.weight",
@@ -147,8 +138,17 @@ def main():
         except Exception:
             existing = {}
 
-    garmin_days = sync_garmin(args.days)
-    xiaomi_weighins = sync_xiaomi_home(args.days)
+    try:
+        garmin_days = sync_garmin(args.days)
+    except Exception as exc:
+        print(f"[Garmin] Sync error ({exc}). Continuing...")
+        garmin_days = []
+
+    try:
+        xiaomi_weighins = sync_xiaomi_home(args.days)
+    except Exception as exc:
+        print(f"[Xiaomi Home] Sync error ({exc}). Continuing...")
+        xiaomi_weighins = []
 
     payload = {
         "syncedAt": datetime.datetime.now().isoformat(),
