@@ -1349,25 +1349,25 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-// Auto-pull synced Xiaomi Home & Garmin Connect data if present
-const CLOUD_SYNC_URL = 'https://8erytu5.github.io/vitaltrack/data/latest-sync.json';
+// Auto-pull synced Xiaomi Home & Garmin Connect data directly from live GitHub repo
+const CLOUD_SYNC_URL = 'https://raw.githubusercontent.com/8erytu5/vitaltrack/main/data/latest-sync.json';
 
 async function fetchSyncPayload() {
   const ts = Date.now();
+  // Always try live GitHub raw file first (updates immediately on bot commits without waiting for Pages rebuild)
   try {
-    const localRes = await fetch(`./data/latest-sync.json?t=${ts}`, { cache: 'no-store' });
-    if (localRes.ok) {
-      const localData = await localRes.json();
-      if (localData && (localData.syncedAt || localData.weighIns?.length || localData.garminDays?.length)) {
-        return localData;
+    const remoteRes = await fetch(`${CLOUD_SYNC_URL}?t=${ts}`, { cache: 'no-store' });
+    if (remoteRes.ok) {
+      const remoteData = await remoteRes.json();
+      if (remoteData && (remoteData.syncedAt || remoteData.weighIns?.length || remoteData.garminDays?.length)) {
+        return remoteData;
       }
     }
   } catch {}
-  // Fallback for localhost preview: pull live cloud sync from GitHub Pages
-  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-    const remoteRes = await fetch(`${CLOUD_SYNC_URL}?t=${ts}`, { cache: 'no-store' });
-    if (remoteRes.ok) return await remoteRes.json();
-  }
+  try {
+    const localRes = await fetch(`./data/latest-sync.json?t=${ts}`, { cache: 'no-store' });
+    if (localRes.ok) return await localRes.json();
+  } catch {}
   return null;
 }
 
