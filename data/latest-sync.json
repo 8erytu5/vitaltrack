@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2027-01-01T13:45:36.992681",
+  "syncedAt": "2027-01-01T14:38:18.171334",
   "weighIns": [
     {
       "date": "2026-11-28",
@@ -207,9 +207,9 @@
     },
     {
       "date": "2027-01-01",
-      "steps": 3351,
-      "activeCalories": 34,
-      "totalCalories": 1241,
+      "steps": 6865,
+      "activeCalories": 152,
+      "totalCalories": 1699,
       "restingHr": 53,
       "source": "Garmin Auto-Sync"
     }
